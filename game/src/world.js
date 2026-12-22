@@ -1,8 +1,20 @@
-// Race state for Mudfield 500: six karts, item boxes, laps and the countdown. This module
-// knows nothing about pixels or key events — render.js draws what it reports, input.js
-// steers the player kart through the `controls` object. Every kart is a point with a
-// heading and a speed; the track module keeps progress honest.
-import { COUNTDOWN_SECONDS, ITEMS, KART, LAPS_TO_WIN, RIVALS, TRACK } from './config.js';
+// Mudfield 500 — the race simulation: karts, items, laps and the countdown.
+//
+// This module owns all state and all rules. It draws nothing and reads no
+// keyboard: render.js reads this state, input.js feeds the player's controls.
+// Karts are points with a heading and a speed; the track decides where the
+// road ends, and the nearestOnTrack query keeps every kart honest about how
+// far around the circuit it has got. The AI rivals run the same physics as the
+// player, steered by a lookahead pilot, so the race is fair by construction.
+
+import {
+  COUNTDOWN_SECONDS,
+  ITEMS,
+  KART,
+  LAPS_TO_WIN,
+  RIVALS,
+  TRACK,
+} from './config.js';
 import { TRACK_LENGTH, gridSpawn, nearestOnTrack, pointAt } from './track.js';
 
 export const SCREEN_TITLE = 'title';
@@ -10,40 +22,40 @@ export const SCREEN_COUNTDOWN = 'countdown';
 export const SCREEN_RACE = 'race';
 export const SCREEN_FINISHED = 'finished';
 
-export const RIVAL_NAMES = ['RUBY', 'AZURE', 'VERDE', 'VIOLET', 'EMBER'];
 const ITEM_KINDS = Object.keys(ITEMS);
-
-// Deterministic pseudo-random stream: screenshots and replays from the same seed agree.
-// Rivals draw their skill from this stream at spawn, so a given seed always fields the
-// same five opponents in the same order.
 let rngState = 0x9e3779b9;
-function rng() {
+
+/** Deterministic xorshift PRNG: the same seed every race, so a shot replays exactly. */
+function nextRandom() {
   rngState ^= rngState << 13;
   rngState ^= rngState >>> 17;
   rngState ^= rngState << 5;
   return (rngState >>> 0) / 4294967296;
 }
 
-function spawnKart(index, isPlayer) {
-  const slot = gridSpawn(Math.floor(index / 2), index % 2);
+// Build one kart on the starting grid. The player is index 0; rivals take
+// the next rows and lanes behind the finish line, each with a name and a
+// random skill in a narrow band so the field is competitive but beatable.
+// Every kart starts with empty controls; the tick fills them in each step.
+function makeKart(index, isPlayer) {
+  const spawn = gridSpawn(Math.floor(index / 2), index % 2);
   return {
     index,
     isPlayer,
-    name: isPlayer ? 'YOU' : RIVAL_NAMES[index - 1],
-    x: slot.x,
-    y: slot.y,
-    angle: slot.angle,
+    name: isPlayer ? 'YOU' : ['RUBY', 'AZURE', 'VERDE'][index - 1],
+    x: spawn.x,
+    y: spawn.y,
+    angle: spawn.angle,
     speed: 0,
     lap: 1,
-    progress: slot.s,
+    progress: spawn.s,
     finished: false,
     finishTime: null,
     heldItem: null,
-    effect: null,
+    effect: null, // { kind, timeLeft }
     spin: 0,
-    offTrack: false,
     controls: { up: false, down: false, left: false, right: false, use: false },
-    ai: { skill: 0.80 + rng() * 0.19, nextUseAt: 1 },
+    ai: { skill: 0.82 + nextRandom() * 0.16, nextUseAt: 1 },
   };
 }
 
@@ -52,22 +64,25 @@ export function createWorld() {
     screen: SCREEN_TITLE,
     countdown: COUNTDOWN_SECONDS,
     elapsed: 0,
-    paused: false,
-    muted: false,
     karts: [],
     itemBoxes: [],
-    message: 'Arrows / WASD to drive. Press E or Space to use an item. First to 3 laps wins.',
+    message: 'Arrows / WASD to drive. Press E or Space to use an item. '
+      + 'First to 2 laps wins.',
     bestTime: null,
   };
 }
 
+// Reset a world to a fresh grid: new karts, fresh item boxes, the PRNG
+// back to its seed, and the stored best finish restored if one exists.
+// startRace is reset plus the countdown; shots use startRace so a staged
+// frame always comes from a real race start.
 export function reset(world) {
   const fresh = createWorld();
   for (const key of Object.keys(fresh)) world[key] = fresh[key];
   rngState = 0x9e3779b9;
   world.karts = [];
-  for (let i = 0; i <= RIVALS; i += 1) world.karts.push(spawnKart(i, i === 0));
-  world.itemBoxes = scatterItemBoxes();
+  for (let i = 0; i <= RIVALS; i += 1) world.karts.push(makeKart(i, i === 0));
+  world.itemBoxes = placeItemBoxes();
   try {
     const raw = localStorage.getItem('mudfield-500.best');
     world.bestTime = raw === null ? null : Number(raw);
@@ -76,120 +91,112 @@ export function reset(world) {
   }
 }
 
+// Scatter item boxes along the centerline, alternating sides of the road,
+// away from the finish straight so the first pickup is never instant. Each
+// box respawns a few seconds after being taken, keeping the track stocked.
+function placeItemBoxes() {
+  const boxes = [];
+  for (let s = 400; s < TRACK_LENGTH - 400; s += 620) {
+    const point = pointAt(s);
+    const side = (s % 1240 < 620) ? -1 : 1;
+    boxes.push({
+      x: point.x + point.nx * side * TRACK.halfWidth * 0.4,
+      y: point.y + point.ny * side * TRACK.halfWidth * 0.4,
+      s,
+      taken: false,
+      respawn: 0,
+    });
+  }
+  return boxes;
+}
+
 export function startRace(world) {
   reset(world);
   world.screen = SCREEN_COUNTDOWN;
   world.countdown = COUNTDOWN_SECONDS;
 }
 
-export function togglePause(world) {
-  if (world.screen === SCREEN_RACE || world.screen === SCREEN_COUNTDOWN) world.paused = !world.paused;
+// Turn toward a target heading, taking the short way around the circle and
+// never turning faster than the speed-scaled cap. Both the player (via the
+// left/right flags) and the AI pilot steer through this one function.
+function steerToward(kart, targetAngle, dt) {
+  let diff = targetAngle - kart.angle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const maxTurn = KART.turnRate * dt * (0.55 + 0.45 * Math.min(1, Math.abs(kart.speed) / 200));
+  kart.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
 }
 
-export function toggleMute(world) {
-  world.muted = !world.muted;
-}
-
-function scatterItemBoxes() {
-  const boxes = [];
-  for (let s = 400; s < TRACK_LENGTH - 400; s += 620) {
-    const road = pointAt(s);
-    const lateral = s % 1240 < 620 ? -TRACK.halfWidth * 0.4 : TRACK.halfWidth * 0.4;
-    boxes.push({ x: road.x + road.nx * lateral, y: road.y + road.ny * lateral, s, taken: false, respawn: 0 });
-  }
-  return boxes;
-}
-
-function turnToward(kart, wanted, dt) {
-  let delta = wanted - kart.angle;
-  while (delta > Math.PI) delta -= Math.PI * 2;
-  while (delta < -Math.PI) delta += Math.PI * 2;
-  const authority = KART.turnRate * dt * (0.55 + 0.45 * Math.min(1, Math.abs(kart.speed) / 200));
-  kart.angle += Math.max(-authority, Math.min(authority, delta));
-}
-
-function applyThrottle(kart, dt) {
+// Move one kart for one step: throttle, brake, drag and steering, then
+// integrate position from heading and speed. Item effects scale both the
+// acceleration and the speed cap, so a boost feels like a different car,
+// not just a speed bump. Steering authority grows with speed, but the
+// turn itself is capped so a kart can never spin in place at full lock.
+function driveKart(kart, world, dt) {
+  const controls = kart.controls;
   const effect = kart.effect;
-  const boost = effect ? ITEMS[effect.kind].speedMultiplier : 1;
-  if (kart.controls.up) {
-    kart.speed += KART.accel * dt * boost;
-  } else if (kart.controls.down) {
+  const multiplier = effect ? ITEMS[effect.kind].speedMultiplier : 1;
+  const maxSpeed = KART.maxSpeed * multiplier;
+  if (controls.up) {
+    kart.speed += KART.accel * dt * multiplier;
+  } else if (controls.down) {
     kart.speed -= (kart.speed > 0 ? KART.brake : KART.accel * 0.7) * dt;
   } else {
     kart.speed -= Math.sign(kart.speed) * KART.drag * Math.abs(kart.speed) * dt * 0.4;
   }
-  kart.speed = Math.max(-KART.reverseMax, Math.min(KART.maxSpeed * boost, kart.speed));
-}
-
-function moveKart(kart, dt) {
-  if (kart.controls.left) turnToward(kart, kart.angle - 1, dt);
-  if (kart.controls.right) turnToward(kart, kart.angle + 1, dt);
+  kart.speed = Math.max(-KART.reverseMax, Math.min(maxSpeed, kart.speed));
+  if (controls.left) steerToward(kart, kart.angle - 1, dt);
+  if (controls.right) steerToward(kart, kart.angle + 1, dt);
   kart.x += Math.cos(kart.angle) * kart.speed * dt;
   kart.y += Math.sin(kart.angle) * kart.speed * dt;
-  if (kart.effect && ITEMS[kart.effect.kind].spin) kart.spin += dt * 9;
+  if (effect && ITEMS[effect.kind].spin) kart.spin += dt * 9;
   else kart.spin = 0;
 }
 
-function resolveKartBumps(world) {
-  const karts = world.karts;
-  for (let i = 0; i < karts.length; i += 1) {
-    for (let j = i + 1; j < karts.length; j += 1) {
-      const a = karts[i];
-      const b = karts[j];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dist = Math.hypot(dx, dy);
-      const contact = KART.radius * 2;
-      if (dist > 0 && dist < contact) {
-        const shove = ((contact - dist) / 2) * 0.6;
-        const ux = dx / dist;
-        const uy = dy / dist;
-        a.x -= ux * shove;
-        a.y -= uy * shove;
-        b.x += ux * shove;
-        b.y += uy * shove;
-        const shared = (a.speed + b.speed) / 2;
-        a.speed = a.speed * 0.9 + shared * 0.1;
-        b.speed = b.speed * 0.9 + shared * 0.1;
-      }
-    }
-  }
-}
-
-function pilotRival(kart, world) {
+// Steer a rival: aim at a lookahead point ahead of its own progress on the
+// centerline, ease off when its skill cap says so, and spend an item once
+// it has had a moment. Rivals use the same driveKart as the player, so the
+// only difference between a rival and you is this pilot and its skill.
+function aiControls(kart, world) {
   const near = nearestOnTrack(kart.x, kart.y, kart.progress);
-  const look = pointAt(near.s + 160 + Math.abs(kart.speed) * 0.35);
+  const lookahead = pointAt(near.s + 160 + Math.abs(kart.speed) * 0.35);
   const controls = kart.controls;
   controls.up = true;
   controls.down = false;
   controls.left = false;
   controls.right = false;
-  let delta = look.angle - kart.angle;
-  while (delta > Math.PI) delta -= Math.PI * 2;
-  while (delta < -Math.PI) delta += Math.PI * 2;
-  if (delta < -0.08) controls.left = true;
-  else if (delta > 0.08) controls.right = true;
-  const ceiling = KART.maxSpeed * kart.ai.skill * (near.distance > TRACK.halfWidth * 0.8 ? 0.55 : 1);
-  if (kart.speed > ceiling) controls.up = false;
+  let diff = lookahead.angle - kart.angle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (diff < -0.08) controls.left = true;
+  else if (diff > 0.08) controls.right = true;
+  const speedLimit = KART.maxSpeed * kart.ai.skill
+    * (near.distance > TRACK.halfWidth * 0.8 ? 0.55 : 1);
+  if (kart.speed > speedLimit) controls.up = false;
   if (kart.heldItem && world.elapsed > kart.ai.nextUseAt) {
     controls.use = true;
-    kart.ai.nextUseAt = world.elapsed + 2.5 + rng() * 2;
+    kart.ai.nextUseAt = world.elapsed + 2.5 + nextRandom() * 2;
   }
 }
 
-function activateItem(kart) {
+// Spend the held item, if any, starting its timed effect. A kart with an
+// effect already running keeps its old item, so items cannot be stacked.
+function useItem(kart) {
   if (!kart.heldItem || kart.effect) return;
   kart.effect = { kind: kart.heldItem, timeLeft: ITEMS[kart.heldItem].duration };
   kart.heldItem = null;
 }
 
-function advanceLapTracking(kart, world) {
+// Recompute a kart's arc-length progress from its position, unwrapping the
+// delta across the finish line so a kart just past s=0 is not mistaken for
+// one a full lap behind. Crossing the line starts the next lap; crossing
+// it after the final lap finishes the race.
+function updateProgress(kart, world) {
   const near = nearestOnTrack(kart.x, kart.y, kart.progress);
   let delta = near.s - kart.progress;
   if (delta < -TRACK_LENGTH / 2) delta += TRACK_LENGTH;
   if (delta > TRACK_LENGTH / 2) delta -= TRACK_LENGTH;
   kart.progress += delta;
-  kart.offTrack = near.distance > TRACK.halfWidth;
   if (kart.progress < 0) kart.progress += TRACK_LENGTH;
   if (kart.progress >= TRACK_LENGTH) {
     kart.progress -= TRACK_LENGTH;
@@ -218,8 +225,11 @@ function finishRace(world, player) {
   }
 }
 
+// Advance the whole world one fixed step: countdown first, then every kart
+// in grid order (AI pilot, item use, driving, effect timers, progress,
+// off-track drag, item pickups), then item-box respawns. Deterministic
+// given the seed, which is what makes the screenshot staging replayable.
 export function tick(world, dt) {
-  if (world.paused) return;
   if (world.screen === SCREEN_COUNTDOWN) {
     world.countdown -= dt;
     if (world.countdown <= 0) world.screen = SCREEN_RACE;
@@ -228,37 +238,38 @@ export function tick(world, dt) {
   if (world.screen !== SCREEN_RACE) return;
   world.elapsed += dt;
   for (const kart of world.karts) {
-    if (!kart.isPlayer) pilotRival(kart, world);
+    if (!kart.isPlayer) aiControls(kart, world);
     if (kart.controls.use) {
-      activateItem(kart);
+      useItem(kart);
       kart.controls.use = false;
     }
-    applyThrottle(kart, dt);
-    moveKart(kart, dt);
+    driveKart(kart, world, dt);
     if (kart.effect) {
       kart.effect.timeLeft -= dt;
       if (kart.effect.timeLeft <= 0) kart.effect = null;
     }
-    const near = advanceLapTracking(kart, world);
+    const near = updateProgress(kart, world);
     if (near.distance > TRACK.halfWidth) {
       kart.speed *= Math.max(0, 1 - KART.offTrackDrag * dt);
     }
-    for (const item of world.itemBoxes) {
-      if (item.taken || kart.heldItem) continue;
-      if (Math.hypot(item.x - kart.x, item.y - kart.y) < 34) {
-        item.taken = true;
-        item.respawn = world.elapsed + 6;
-        kart.heldItem = ITEM_KINDS[Math.floor(rng() * ITEM_KINDS.length)];
+    for (const box of world.itemBoxes) {
+      if (box.taken || kart.heldItem) continue;
+      if (Math.hypot(box.x - kart.x, box.y - kart.y) < 34) {
+        box.taken = true;
+        box.respawn = world.elapsed + 6;
+        kart.heldItem = ITEM_KINDS[Math.floor(nextRandom() * ITEM_KINDS.length)];
       }
     }
   }
-  resolveKartBumps(world);
-  for (const item of world.itemBoxes) {
-    if (item.taken && world.elapsed >= item.respawn) item.taken = false;
+  for (const box of world.itemBoxes) {
+    if (box.taken && world.elapsed >= box.respawn) box.taken = false;
   }
 }
 
-/** Race position, 1st through 6th, by laps then progress. */
+// Rank the field: finishers first by finish time, then everyone else by
+// laps completed and arc-length progress. This is the single definition of
+// position, used by the HUD and by nothing else, so they cannot disagree.
+/** The player's race position, 1st through 4th, by laps then progress. */
 export function positionOf(world, kart) {
   const ranked = [...world.karts].sort((a, b) => {
     if (a.finished !== b.finished) return a.finished ? -1 : 1;
