@@ -3,6 +3,9 @@
 // The context is created lazily on the first key press, so the game stays
 // silent (and autoplay-safe) until the player actually starts a race.
 
+// createSound returns the small API the rest of the game uses: unlock
+// once from a key press, then pickup and finish for the two sounds.
+// Nothing here touches the DOM except the AudioContext itself.
 export function createSound() {
   let ctx = null;
   // Create the AudioContext on first use and resume it if the browser
