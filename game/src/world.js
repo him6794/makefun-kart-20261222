@@ -113,6 +113,11 @@ function steerToward(kart, targetAngle, dt) {
   kart.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
 }
 
+// Move one kart for one step: throttle, brake, drag and steering, then
+// integrate position from heading and speed. Item effects scale both the
+// acceleration and the speed cap, so a boost feels like a different car,
+// not just a speed bump. Steering authority grows with speed, but the
+// turn itself is capped so a kart can never spin in place at full lock.
 function driveKart(kart, world, dt) {
   const controls = kart.controls;
   const effect = kart.effect;
@@ -134,6 +139,10 @@ function driveKart(kart, world, dt) {
   else kart.spin = 0;
 }
 
+// Steer a rival: aim at a lookahead point ahead of its own progress on the
+// centerline, ease off when its skill cap says so, and spend an item once
+// it has had a moment. Rivals use the same driveKart as the player, so the
+// only difference between a rival and you is this pilot and its skill.
 function aiControls(kart, world) {
   const near = nearestOnTrack(kart.x, kart.y, kart.progress);
   const lookahead = pointAt(near.s + 160 + Math.abs(kart.speed) * 0.35);
@@ -162,6 +171,10 @@ function useItem(kart) {
   kart.heldItem = null;
 }
 
+// Recompute a kart's arc-length progress from its position, unwrapping the
+// delta across the finish line so a kart just past s=0 is not mistaken for
+// one a full lap behind. Crossing the line starts the next lap; crossing
+// it after the final lap finishes the race.
 function updateProgress(kart, world) {
   const near = nearestOnTrack(kart.x, kart.y, kart.progress);
   let delta = near.s - kart.progress;
@@ -193,6 +206,10 @@ function finishRace(world, player) {
   }
 }
 
+// Advance the whole world one fixed step: countdown first, then every kart
+// in grid order (AI pilot, item use, driving, effect timers, progress,
+// off-track drag, item pickups), then item-box respawns. Deterministic
+// given the seed, which is what makes the screenshot staging replayable.
 export function tick(world, dt) {
   if (world.screen === SCREEN_COUNTDOWN) {
     world.countdown -= dt;

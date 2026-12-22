@@ -42,6 +42,11 @@ function panel(ctx, x, y, w, h, edge = PALETTE.panelEdge) {
   ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 }
 
+// Draw the circuit around the camera: mowed-grass stripes in world space,
+// then the road stroked from the dense centerline (shoulder, asphalt,
+// dashed centre), then the checker finish band at s=0. Everything is
+// clipped only by the viewport, never by a fixed arena, so the camera
+// can follow the player anywhere on the loop.
 function drawTrack(ctx, camera) {
   // Grass: checkerboard mow stripes in world space, so the camera can move freely.
   const tile = 400;
@@ -136,6 +141,9 @@ function drawItemBoxes(ctx, world, camera) {
   }
 }
 
+// The race HUD: lap and position in the top-left panel, the held item in
+// the top-right, and the minimap under it. Position is recomputed from the
+// live ranking each frame, so overtaking a rival updates the HUD at once.
 function drawHud(ctx, world) {
   const player = playerKart(world);
   const position = positionOf(world, player);
@@ -205,6 +213,9 @@ function drawCountdown(ctx, world) {
   });
 }
 
+// The title screen: the circuit seen from the finish line, dimmed under
+// the game name, the rules in one line, and the start panel. Nothing moves
+// here; the race only starts when the player presses Enter or Space.
 function drawTitle(ctx, world) {
   const camera = { x: pointAt(0).x, y: pointAt(0).y };
   drawTrack(ctx, camera);
@@ -230,6 +241,9 @@ function drawTitle(ctx, world) {
   });
 }
 
+// The results screen after a finish: the final standings (finishers by
+// time, then the rest by progress), with the player's result headlined.
+// The world behind the panel is frozen where the player crossed.
 function drawFinished(ctx, world) {
   const camera = { x: playerKart(world).x, y: playerKart(world).y };
   drawTrack(ctx, camera);
