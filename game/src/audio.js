@@ -1,45 +1,47 @@
-// Mudfield 500 — tiny WebAudio synth: a blip on pickup, a chime on the
-// finish. No audio files, no loop: one short oscillator burst per event.
-// The context is created lazily on the first key press, so the game stays
-// silent (and autoplay-safe) until the player actually starts a race.
-
+// WebAudio synth for Mudfield 500: no samples, just oscillator bursts. One voice per
+// event — a pickup blip, countdown beeps, and a three-note finish chime.
 export function createSound() {
-  let ctx = null;
-  function unlock() {
-    if (!ctx) {
-      const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtor) ctx = new AudioCtor();
+  let context = null;
+  let silenced = false;
+
+  function ensureContext() {
+    if (!context) {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (Ctor) context = new Ctor();
     }
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (context && context.state === 'suspended') context.resume();
   }
-  // One decaying oscillator burst. The exponential ramp keeps the tone
-  // from clicking at the start and end, and the gain is kept low so the
-  // synth sits under the race instead of over it.
-  function tone(freq, duration, type = 'sine', gain = 0.08) {
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    amp.gain.setValueAtTime(gain, ctx.currentTime);
-    amp.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-    osc.connect(amp).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + duration);
+
+  function blip(freq, length, wave = 'sine', volume = 0.08, delay = 0) {
+    if (!context || silenced) return;
+    const start = context.currentTime + delay;
+    const oscillator = context.createOscillator();
+    const envelope = context.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.value = freq;
+    envelope.gain.setValueAtTime(volume, start);
+    envelope.gain.exponentialRampToValueAtTime(0.001, start + length);
+    oscillator.connect(envelope).connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(start + length);
   }
+
   return {
-    unlock,
-    // A short triangle blip when an item box is picked up.
+    unlock: ensureContext,
+    setMuted(value) { silenced = value; },
     pickup() {
-      unlock();
-      tone(880, 0.1, 'triangle', 0.07);
+      ensureContext();
+      blip(880, 0.1, 'triangle', 0.07);
     },
-    // A three-note rising chime (C, E, G) when the player finishes.
+    count(final) {
+      ensureContext();
+      blip(final ? 1046 : 440, final ? 0.3 : 0.12, 'square', 0.06);
+    },
     finish() {
-      unlock();
-      tone(523, 0.15, 'sine', 0.09);
-      setTimeout(() => tone(659, 0.15, 'sine', 0.09), 110);
-      setTimeout(() => tone(784, 0.25, 'sine', 0.09), 220);
+      ensureContext();
+      blip(523, 0.15, 'sine', 0.09);
+      blip(659, 0.15, 'sine', 0.09, 0.11);
+      blip(784, 0.25, 'sine', 0.09, 0.22);
     },
   };
 }

@@ -1,24 +1,18 @@
-// Mudfield 500 — every tuning number, colour and track definition in one place.
-//
-// The playfield is a fixed 1280x720 logical view onto a larger karting world; the
-// camera follows the player kart, so nothing here depends on the window size.
-// Editing a number here retunes the whole game: physics, items, the circuit and
-// the palette all read from this module, and no other module hard-codes a magic
-// value that matters for balance. The track is defined by control points only;
-// track.js turns them into the dense centerline the simulation actually uses.
-
+// Mudfield 500 tuning. One module owns every number the game uses: field size, physics,
+// item effects, the circuit definition and the colour scheme. Changing a rule here is the
+// only place a balance tweak should ever land.
 export const FIELD = { width: 1280, height: 720 };
 
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+/** Fixed simulation step (seconds). The loop ticks this often regardless of display rate. */
 export const STEP = 1 / 60;
 
-/** Laps needed to finish the race. */
-export const LAPS_TO_WIN = 2;
+/** How many laps separate the grid from the chequered flag. */
+export const LAPS_TO_WIN = 3;
 
-/** Karts on the grid: the player plus three rivals. */
-export const RIVALS = 3;
+/** Rivals sharing the grid with the player (six karts in total). */
+export const RIVALS = 5;
 
-/** The circuit: control points (world coordinates) and the road's half width. */
+/** The circuit itself: control points in world coordinates plus the road's half width. */
 export const TRACK = {
   halfWidth: 70,
   controlPoints: [
@@ -35,10 +29,7 @@ export const TRACK = {
   ],
 };
 
-// Kart physics. `turnRate` is a cap on heading change per second, scaled by
-// speed in driveKart; `offTrackDrag` bleeds speed off the road so cutting a
-// corner is never free; `radius` is kept here for future collision work.
-/** Kart physics, shared by the player and the AI, so rivals drive the same car. */
+/** Shared kart physics: acceleration, braking, drag, turning and collision radius. */
 export const KART = {
   maxSpeed: 460,
   reverseMax: 160,
@@ -50,23 +41,22 @@ export const KART = {
   radius: 16,
 };
 
-// Item effects, keyed by the kind an item box hands out. `spin` makes the
-// banana also rotate the kart visually while the slowdown lasts. The
-// speedMultiplier applies to both acceleration and the cap, so boost and
-// banana change how the kart drives, not just how fast it goes.
-/** Item effects, keyed by the kind an item box hands out. */
+/** What an item box can hand out, and what each one does while active. */
 export const ITEMS = {
   boost: { label: 'BOOST', duration: 1.6, speedMultiplier: 1.65 },
   banana: { label: 'BANANA', duration: 0.9, speedMultiplier: 0.55, spin: true },
   star: { label: 'STAR', duration: 4.0, speedMultiplier: 1.15 },
 };
 
-// The countdown gives the player a moment to read the grid before the
-// race runs. It is part of the world state, not a render effect, so the
-// staged screenshots replay the same three seconds.
-/** Countdown before the race starts, in seconds. */
+/** Seconds of lights-out before the grid moves. */
 export const COUNTDOWN_SECONDS = 3;
 
+/** World units per second rendered as km/h on the HUD. */
+export const HUD_SPEED_FACTOR = 0.24;
+
+// The palette: one muted green/road world with a single yellow accent
+// (the player's kart, panel edges, item prompts) so the player stands out
+// at a glance in both the game and the minimap.
 export const PALETTE = {
   grass: '#2e5a2e',
   grassDark: '#265026',
@@ -82,9 +72,7 @@ export const PALETTE = {
   text: '#f2efe4',
   muted: '#a8a294',
   player: '#e8d44d',
-  rival: ['#4fc3f7', '#e5534b', '#8fc97a'],
+  rival: ['#4fc3f7', '#e5534b', '#8fc97a', '#c586f0', '#f2a65a'],
 };
 
-// One font stack for every text draw, so the HUD, title and results share
-// the same look on any system. No webfonts: the game must stay offline.
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

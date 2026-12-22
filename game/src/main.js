@@ -26,6 +26,8 @@ const sound = createSound();
 
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
+// Screenshot mode: stage the scene once, draw it, then signal readiness
+// on the next animation frame so the capture tool never grabs a blank.
 if (shot) {
   stageShot(shot, world);
   draw(ctx, world);
@@ -34,6 +36,7 @@ if (shot) {
     window.__shotReady = true;
   });
 } else {
+  // Play mode: the fixed-step loop described above.
   let last = performance.now();
   let accumulator = 0;
   // The render loop: accumulate real time, step the simulation in fixed
