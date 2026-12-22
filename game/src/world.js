@@ -225,6 +225,36 @@ function finishRace(world, player) {
   }
 }
 
+// Simple circle collisions: when two karts overlap, push each one out by
+// half the overlap along the line between them and swap a share of their
+// speeds, so karts bump instead of passing through each other. Run once
+// per kart update, which is cheap for a four-kart grid.
+function resolveKartCollisions(world) {
+  const karts = world.karts;
+  for (let i = 0; i < karts.length; i += 1) {
+    for (let j = i + 1; j < karts.length; j += 1) {
+      const a = karts[i];
+      const b = karts[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = KART.radius * 2;
+      if (dist > 0 && dist < minDist) {
+        const push = (minDist - dist) / 2;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        a.x -= nx * push;
+        a.y -= ny * push;
+        b.x += nx * push;
+        b.y += ny * push;
+        const avg = (a.speed + b.speed) / 2;
+        a.speed = a.speed + (avg - a.speed) * 0.35;
+        b.speed = b.speed + (avg - b.speed) * 0.35;
+      }
+    }
+  }
+}
+
 // Advance the whole world one fixed step: countdown first, then every kart
 // in grid order (AI pilot, item use, driving, effect timers, progress,
 // off-track drag, item pickups), then item-box respawns. Deterministic
@@ -252,6 +282,7 @@ export function tick(world, dt) {
     if (near.distance > TRACK.halfWidth) {
       kart.speed *= Math.max(0, 1 - KART.offTrackDrag * dt);
     }
+    resolveKartCollisions(world);
     for (const box of world.itemBoxes) {
       if (box.taken || kart.heldItem) continue;
       if (Math.hypot(box.x - kart.x, box.y - kart.y) < 34) {

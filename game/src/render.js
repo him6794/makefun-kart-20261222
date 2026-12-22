@@ -7,7 +7,7 @@
 // road, its edges and the finish checker band all stay exactly on the spline
 // the physics use.
 
-import { FIELD, FONT, ITEMS, LAPS_TO_WIN, PALETTE, TRACK } from './config.js';
+import { FIELD, FONT, ITEMS, KART, LAPS_TO_WIN, PALETTE, TRACK } from './config.js';
 import {
   SCREEN_COUNTDOWN,
   SCREEN_FINISHED,
@@ -182,6 +182,27 @@ function drawHud(ctx, world) {
       color: player.heldItem ? PALETTE.panelEdge : PALETTE.muted,
     });
   drawMinimap(ctx, world);
+  drawSpeedometer(ctx, world);
+}
+
+// A speedometer under the HUD: the player's speed scaled against the
+// top speed (with item multipliers allowed to push past the cap), plus a
+// numeric readout so the player can judge braking points on corners.
+function drawSpeedometer(ctx, world) {
+  const player = playerKart(world);
+  const x = 16;
+  const y = 112;
+  const w = 330;
+  const h = 26;
+  panel(ctx, x, y, w, h + 34);
+  const ratio = Math.min(1.3, Math.abs(player.speed) / (KART.maxSpeed * ITEMS.boost.speedMultiplier));
+  ctx.fillStyle = ratio > 1 ? '#ff9d4d' : PALETTE.panelEdge;
+  ctx.fillRect(x + 8, y + 34, (w - 16) * Math.min(1, ratio), 8);
+  ctx.strokeStyle = '#4a4d55';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 8, y + 34, w - 16, 8);
+  text(ctx, `SPEED ${Math.round(Math.abs(player.speed) * 0.18)} km/h`, x + 10, y + 28, { size: 15, bold: true });
+  text(ctx, 'P pause · M mute', x + 10, y + 60, { size: 13, color: PALETTE.muted });
 }
 
 // The minimap: the whole circuit outline scaled into a fixed corner panel,
