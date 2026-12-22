@@ -72,6 +72,9 @@ export function handleKeyDown(event, world, sound) {
   }
 }
 
+// Key up clears exactly the flag its key down set. Repeating keydowns
+// (the OS key repeat) are harmless because setting a flag twice is the
+// same as setting it once, and a keyup for a key never pressed is a no-op.
 // Key up clears exactly the flag its key down set. Space and E have no
 // keyup case on purpose: `use` is a one-step pulse, consumed by the
 // tick, so holding the key down spends the item once, not every frame.
