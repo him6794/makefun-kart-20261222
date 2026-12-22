@@ -24,6 +24,8 @@ const world = createWorld();
 reset(world);
 const sound = createSound();
 
+// A ?shot= parameter switches the boot into screenshot staging instead
+// of the interactive loop, so captures replay deterministically.
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 // Screenshot mode: stage the scene once, draw it, then signal readiness
