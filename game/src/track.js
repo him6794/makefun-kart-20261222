@@ -1,13 +1,18 @@
-// Kart track geometry: a closed circuit defined by control points, resampled into a dense
-// polyline (Catmull-Rom). Every kart, item and camera query goes through the functions here,
-// so the track is one source of truth. World coordinates are unbounded; the renderer draws
-// only the part of the world inside the camera view.
+// Mudfield 500 — track geometry: a closed circuit defined by control points,
+// resampled into a dense polyline (Catmull-Rom).
+//
+// Every kart, item and camera query goes through the functions here, so the
+// track is one source of truth. World coordinates are unbounded; the renderer
+// draws only the part of the world inside the camera view. Progress is always
+// measured as arc length along the centerline, never as Euclidean distance,
+// which is what keeps laps honest on corners and chicanes.
+
 import { TRACK } from './config.js';
 
 /** Control points of the circuit, in world coordinates. The loop is closed. */
 const CONTROL_POINTS = TRACK.controlPoints;
 
-/** Resample the closed Catmull-Rom spline through CONTROL_POINTS into `samples` points. */
+/** Resample the closed Catmull-Rom spline through CONTROL_POINTS into a dense polyline. */
 function buildCenterline() {
   const points = [];
   const n = CONTROL_POINTS.length;
@@ -22,8 +27,16 @@ function buildCenterline() {
       const t2 = t * t;
       const t3 = t2 * t;
       points.push({
-        x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
-        y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+        x: 0.5 * (
+          (2 * p1.x) + (-p0.x + p2.x) * t
+          + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2
+          + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3
+        ),
+        y: 0.5 * (
+          (2 * p1.y) + (-p0.y + p2.y) * t
+          + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2
+          + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3
+        ),
       });
     }
   }
@@ -70,7 +83,8 @@ export function pointAt(s) {
   return { x, y, angle: Math.atan2(dy, dx), nx: -dy / len, ny: dx / len };
 }
 
-/** The nearest centerline sample to (x, y): { s, distance, angle } (search windowed around `hintS`). */
+/** The nearest centerline sample to (x, y): { s, distance, angle }. The search is
+ *  windowed around `hintS` (the kart's last known progress) for speed. */
 export function nearestOnTrack(x, y, hintS = 0) {
   const n = CENTERLINE.length;
   const hintIndex = Math.max(0, Math.min(n - 1, Math.floor((hintS / TRACK_LENGTH) * n)));
@@ -92,6 +106,13 @@ export const FINISH = pointAt(0);
 export function gridSpawn(row, lane) {
   const s = -TRACK.halfWidth * 2.2 - row * 46;
   const point = pointAt(s);
-  const across = lane === 0 ? -TRACK.halfWidth * 0.45 : TRACK.halfWidth * 0.45;
-  return { x: point.x + point.nx * across, y: point.y + point.ny * across, angle: point.angle, s };
+  const across = lane === 0
+    ? -TRACK.halfWidth * 0.45
+    : TRACK.halfWidth * 0.45;
+  return {
+    x: point.x + point.nx * across,
+    y: point.y + point.ny * across,
+    angle: point.angle,
+    s,
+  };
 }

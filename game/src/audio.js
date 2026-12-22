@@ -1,5 +1,8 @@
-// Tiny WebAudio synth: engine hum while driving, a blip on pickup, a chime on the finish.
-// No audio files, no loop: one short oscillator burst per event.
+// Mudfield 500 — tiny WebAudio synth: a blip on pickup, a chime on the
+// finish. No audio files, no loop: one short oscillator burst per event.
+// The context is created lazily on the first key press, so the game stays
+// silent (and autoplay-safe) until the player actually starts a race.
+
 export function createSound() {
   let ctx = null;
   function unlock() {

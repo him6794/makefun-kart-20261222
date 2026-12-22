@@ -1,7 +1,11 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward
-// from a fresh world (never fakes the state), so the frame is what a short race really looks
-// like and the same seed always gives the same frame. `play` drives the player with the same
-// lookahead pilot the rivals use, for a fixed number of steps.
+// Mudfield 500 — the screenshot scenes behind ?shot=start|play|end.
+//
+// Each one plays the real rules forward from a fresh world (never fakes the
+// state), so the frame is what a short race really looks like and the same
+// seed always gives the same frame. `play` drives the player with the same
+// lookahead pilot the rivals use, for a fixed number of steps; `end` pilots
+// all the way to the finish screen.
+
 import { STEP } from './config.js';
 import { SCREEN_TITLE, playerKart, startRace, tick } from './world.js';
 import { nearestOnTrack, pointAt } from './track.js';
@@ -18,7 +22,13 @@ function pilot(world, seconds) {
     let diff = look.angle - player.angle;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    player.controls = { up: true, down: false, left: diff < -0.08, right: diff > 0.08, use: !!player.heldItem };
+    player.controls = {
+      up: true,
+      down: false,
+      left: diff < -0.08,
+      right: diff > 0.08,
+      use: !!player.heldItem,
+    };
     tick(world, STEP);
   }
 }

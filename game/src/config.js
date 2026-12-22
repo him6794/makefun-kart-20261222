@@ -1,5 +1,12 @@
-// Every tuning number, colour and track definition in one place. The playfield is a fixed
-// 1280x720 logical view onto a larger karting world; the camera follows the player kart.
+// Mudfield 500 — every tuning number, colour and track definition in one place.
+//
+// The playfield is a fixed 1280x720 logical view onto a larger karting world; the
+// camera follows the player kart, so nothing here depends on the window size.
+// Editing a number here retunes the whole game: physics, items, the circuit and
+// the palette all read from this module, and no other module hard-codes a magic
+// value that matters for balance. The track is defined by control points only;
+// track.js turns them into the dense centerline the simulation actually uses.
+
 export const FIELD = { width: 1280, height: 720 };
 
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
@@ -28,7 +35,7 @@ export const TRACK = {
   ],
 };
 
-/** Kart physics, shared by the player and the AI. */
+/** Kart physics, shared by the player and the AI, so rivals drive the same car. */
 export const KART = {
   maxSpeed: 460,
   reverseMax: 160,
@@ -40,7 +47,7 @@ export const KART = {
   radius: 16,
 };
 
-/** Item effects. */
+/** Item effects, keyed by the kind an item box hands out. */
 export const ITEMS = {
   boost: { label: 'BOOST', duration: 1.6, speedMultiplier: 1.65 },
   banana: { label: 'BANANA', duration: 0.9, speedMultiplier: 0.55, spin: true },

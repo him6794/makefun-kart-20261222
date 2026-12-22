@@ -1,5 +1,11 @@
-// Boot: canvas setup, the fixed-step loop, and ?shot= staging for screenshots. The game is
-// played at 1280x720 logical resolution and scaled to the window by CSS.
+// Mudfield 500 — boot: canvas setup, the fixed-step loop, and ?shot=
+// staging for screenshots.
+//
+// The game is played at 1280x720 logical resolution and scaled to the window
+// by CSS. The loop accumulates real time and steps the simulation in fixed
+// STEP increments, so the race runs at the same speed on every display rate
+// and a screenshot staged with ?shot= replays deterministically.
+
 import { FIELD, STEP } from './config.js';
 import { createSound } from './audio.js';
 import { handleKeyDown, handleKeyUp } from './input.js';

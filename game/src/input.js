@@ -1,6 +1,18 @@
-// Keyboard input only: arrows / WASD drive, E or Space uses an item, Enter starts the race.
-// The player's controls live on the player kart; world.tick reads them every step.
-import { SCREEN_FINISHED, SCREEN_RACE, SCREEN_TITLE, playerKart, startRace } from './world.js';
+// Mudfield 500 — keyboard input only.
+//
+// Arrows / WASD drive, E or Space uses an item, Enter (or Space) starts the
+// race from the title or the finish screen. The player's controls live on the
+// player kart; world.tick reads them every step, so input is just a set of
+// booleans on the kart, not a queue of events. Keyup clears the same flags,
+// and the countdown screen ignores driving keys until the race actually runs.
+
+import {
+  SCREEN_FINISHED,
+  SCREEN_RACE,
+  SCREEN_TITLE,
+  playerKart,
+  startRace,
+} from './world.js';
 
 export function handleKeyDown(event, world, sound) {
   const player = playerKart(world);
@@ -37,7 +49,9 @@ export function handleKeyDown(event, world, sound) {
     default:
       break;
   }
-  if (key.startsWith('arrow') || ['w', 'a', 's', 'd', 'e', ' '].includes(key)) event.preventDefault();
+  if (key.startsWith('arrow') || ['w', 'a', 's', 'd', 'e', ' '].includes(key)) {
+    event.preventDefault();
+  }
 }
 
 export function handleKeyUp(event, world) {

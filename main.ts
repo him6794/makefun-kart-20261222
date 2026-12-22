@@ -19,8 +19,12 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+// Mudfield 500 entry: the kit's starter main.ts, plus this note — the game in game/ is
+// the deliverable; this program only hands it in (game/ + screenshots/ + dossier.json).
+// Built for best-kart-racer-game-20261222-1600: six karts, three laps, item boxes.
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+console.error('mudfield-500: handing in game/ + screenshots/');
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

@@ -1,8 +1,20 @@
-// The race simulation: karts, items, laps and the countdown. No drawing, no input: render.js
-// reads this state, input.js feeds the player's controls. Karts are points with a heading and a
-// speed; the track decides where the road ends, and the nearestOnTrack query keeps every kart
-// honest about how far around the circuit it has got.
-import { COUNTDOWN_SECONDS, ITEMS, KART, LAPS_TO_WIN, RIVALS, STEP, TRACK } from './config.js';
+// Mudfield 500 — the race simulation: karts, items, laps and the countdown.
+//
+// This module owns all state and all rules. It draws nothing and reads no
+// keyboard: render.js reads this state, input.js feeds the player's controls.
+// Karts are points with a heading and a speed; the track decides where the
+// road ends, and the nearestOnTrack query keeps every kart honest about how
+// far around the circuit it has got. The AI rivals run the same physics as the
+// player, steered by a lookahead pilot, so the race is fair by construction.
+
+import {
+  COUNTDOWN_SECONDS,
+  ITEMS,
+  KART,
+  LAPS_TO_WIN,
+  RIVALS,
+  TRACK,
+} from './config.js';
 import { TRACK_LENGTH, gridSpawn, nearestOnTrack, pointAt } from './track.js';
 
 export const SCREEN_TITLE = 'title';
@@ -13,6 +25,7 @@ export const SCREEN_FINISHED = 'finished';
 const ITEM_KINDS = Object.keys(ITEMS);
 let rngState = 0x9e3779b9;
 
+/** Deterministic xorshift PRNG: the same seed every race, so a shot replays exactly. */
 function nextRandom() {
   rngState ^= rngState << 13;
   rngState ^= rngState >>> 17;
@@ -32,7 +45,6 @@ function makeKart(index, isPlayer) {
     speed: 0,
     lap: 1,
     progress: spawn.s,
-    lastProgress: spawn.s,
     finished: false,
     finishTime: null,
     heldItem: null,
@@ -50,7 +62,8 @@ export function createWorld() {
     elapsed: 0,
     karts: [],
     itemBoxes: [],
-    message: 'Arrows / WASD to drive. Press E or Space to use an item. First to 2 laps wins.',
+    message: 'Arrows / WASD to drive. Press E or Space to use an item. '
+      + 'First to 2 laps wins.',
     bestTime: null,
   };
 }
@@ -74,7 +87,14 @@ function placeItemBoxes() {
   const boxes = [];
   for (let s = 400; s < TRACK_LENGTH - 400; s += 620) {
     const point = pointAt(s);
-    boxes.push({ x: point.x + point.nx * ((s % 1240 < 620) ? -TRACK.halfWidth * 0.4 : TRACK.halfWidth * 0.4), y: point.y + point.ny * ((s % 1240 < 620) ? -TRACK.halfWidth * 0.4 : TRACK.halfWidth * 0.4), s, taken: false, respawn: 0 });
+    const side = (s % 1240 < 620) ? -1 : 1;
+    boxes.push({
+      x: point.x + point.nx * side * TRACK.halfWidth * 0.4,
+      y: point.y + point.ny * side * TRACK.halfWidth * 0.4,
+      s,
+      taken: false,
+      respawn: 0,
+    });
   }
   return boxes;
 }
@@ -98,9 +118,13 @@ function driveKart(kart, world, dt) {
   const effect = kart.effect;
   const multiplier = effect ? ITEMS[effect.kind].speedMultiplier : 1;
   const maxSpeed = KART.maxSpeed * multiplier;
-  if (controls.up) kart.speed += KART.accel * dt * multiplier;
-  else if (controls.down) kart.speed -= (kart.speed > 0 ? KART.brake : KART.accel * 0.7) * dt;
-  else kart.speed -= Math.sign(kart.speed) * KART.drag * Math.abs(kart.speed) * dt * 0.4;
+  if (controls.up) {
+    kart.speed += KART.accel * dt * multiplier;
+  } else if (controls.down) {
+    kart.speed -= (kart.speed > 0 ? KART.brake : KART.accel * 0.7) * dt;
+  } else {
+    kart.speed -= Math.sign(kart.speed) * KART.drag * Math.abs(kart.speed) * dt * 0.4;
+  }
   kart.speed = Math.max(-KART.reverseMax, Math.min(maxSpeed, kart.speed));
   if (controls.left) steerToward(kart, kart.angle - 1, dt);
   if (controls.right) steerToward(kart, kart.angle + 1, dt);
@@ -123,7 +147,8 @@ function aiControls(kart, world) {
   while (diff < -Math.PI) diff += Math.PI * 2;
   if (diff < -0.08) controls.left = true;
   else if (diff > 0.08) controls.right = true;
-  const speedLimit = KART.maxSpeed * kart.ai.skill * (near.distance > TRACK.halfWidth * 0.8 ? 0.55 : 1);
+  const speedLimit = KART.maxSpeed * kart.ai.skill
+    * (near.distance > TRACK.halfWidth * 0.8 ? 0.55 : 1);
   if (kart.speed > speedLimit) controls.up = false;
   if (kart.heldItem && world.elapsed > kart.ai.nextUseAt) {
     controls.use = true;
