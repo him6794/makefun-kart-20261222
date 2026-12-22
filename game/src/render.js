@@ -183,6 +183,22 @@ function drawHud(ctx, world) {
     });
   drawMinimap(ctx, world);
   drawSpeedometer(ctx, world);
+  drawLapTimer(ctx, world);
+}
+
+// The lap timer under the speedometer: the player's current lap time and
+// the last completed lap, so a player can judge whether this lap is
+// improving or falling behind before the finish.
+function drawLapTimer(ctx, world) {
+  const player = playerKart(world);
+  const x = 16;
+  const y = 172;
+  const w = 330;
+  const h = 34;
+  panel(ctx, x, y, w, h);
+  const current = world.screen === SCREEN_RACE ? world.elapsed - player.lapStart : 0;
+  text(ctx, `LAP TIME ${fmtTime(current)}`, x + 10, y + 22, { size: 14, bold: true });
+  text(ctx, player.lastLap === null ? 'LAST LAP --:--' : `LAST LAP ${fmtTime(player.lastLap)}`, x + 180, y + 22, { size: 14, color: PALETTE.muted });
 }
 
 // A speedometer under the HUD: the player's speed scaled against the

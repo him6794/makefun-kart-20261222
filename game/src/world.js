@@ -51,6 +51,8 @@ function makeKart(index, isPlayer) {
     progress: spawn.s,
     finished: false,
     finishTime: null,
+    lapStart: 0,
+    lastLap: null,
     heldItem: null,
     effect: null, // { kind, timeLeft }
     spin: 0,
@@ -217,6 +219,10 @@ function updateProgress(kart, world) {
   if (kart.progress >= TRACK_LENGTH) {
     kart.progress -= TRACK_LENGTH;
     kart.lap += 1;
+    if (kart.lap > 1 && world.elapsed > kart.lapStart) {
+      kart.lastLap = world.elapsed - kart.lapStart;
+    }
+    kart.lapStart = world.elapsed;
     if (kart.lap > LAPS_TO_WIN && !kart.finished) {
       kart.finished = true;
       kart.finishTime = world.elapsed;
@@ -279,7 +285,10 @@ export function tick(world, dt) {
   if (world.paused) return;
   if (world.screen === SCREEN_COUNTDOWN) {
     world.countdown -= dt;
-    if (world.countdown <= 0) world.screen = SCREEN_RACE;
+    if (world.countdown <= 0) {
+      world.screen = SCREEN_RACE;
+      for (const kart of world.karts) kart.lapStart = 0;
+    }
     return;
   }
   if (world.screen !== SCREEN_RACE) return;
