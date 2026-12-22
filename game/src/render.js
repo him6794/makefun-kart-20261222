@@ -329,6 +329,23 @@ function drawFinished(ctx, world) {
 // The single draw entry point, dispatched by screen state: the title over
 // the grid, the live race with HUD, the countdown veil, and the frozen
 // results. The camera is always the player's kart except on the title.
+// The pause overlay: a dim veil and a PAUSED panel over the frozen race.
+// The world does not tick while paused, so the frame behind is still.
+function drawPaused(ctx, world) {
+  ctx.fillStyle = 'rgba(8,10,14,0.5)';
+  ctx.fillRect(0, 0, W, H);
+  panel(ctx, W / 2 - 150, H / 2 - 50, 300, 100, PALETTE.panelEdge);
+  text(ctx, 'PAUSED', W / 2, H / 2 - 8, {
+    size: 34, color: PALETTE.panelEdge, align: 'center', bold: true,
+  });
+  text(ctx, 'Press P to resume', W / 2, H / 2 + 30, {
+    size: 17, color: PALETTE.text, align: 'center',
+  });
+}
+
+// The single draw entry point, dispatched by screen state: the title over
+// the grid, the live race with HUD, the countdown veil, and the frozen
+// results. The camera is always the player's kart except on the title.
 export function draw(ctx, world) {
   if (world.screen === SCREEN_TITLE) {
     drawTitle(ctx, world);
@@ -342,5 +359,6 @@ export function draw(ctx, world) {
     drawHud(ctx, world);
   }
   if (world.screen === SCREEN_COUNTDOWN) drawCountdown(ctx, world);
+  if (world.paused) drawPaused(ctx, world);
   if (world.screen === SCREEN_FINISHED) drawFinished(ctx, world);
 }

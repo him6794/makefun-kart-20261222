@@ -12,6 +12,8 @@ import {
   SCREEN_TITLE,
   playerKart,
   startRace,
+  toggleMute,
+  togglePause,
 } from './world.js';
 
 // Key down: on the title or finish screens Enter/Space starts a race; during
@@ -29,6 +31,14 @@ export function handleKeyDown(event, world, sound) {
   }
   // During the countdown the grid is frozen, so driving keys wait for
   // the race itself; this keeps a held key from pre-accelerating a kart.
+  if (key === 'p') {
+    togglePause(world);
+    return;
+  }
+  if (key === 'm') {
+    toggleMute(world);
+    return;
+  }
   if (world.screen !== SCREEN_RACE) return;
   // Each driving key maps to one flag on the player kart. The tick reads
   // the flags once per step, so a key held across several steps simply

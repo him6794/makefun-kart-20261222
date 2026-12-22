@@ -69,7 +69,23 @@ export function createWorld() {
     message: 'Arrows / WASD to drive. Press E or Space to use an item. '
       + 'First to 2 laps wins.',
     bestTime: null,
+    paused: false,
+    muted: false,
   };
+}
+
+// Pause toggles only during a live race or countdown; on the title and
+// results screens P does nothing, so it can never wedge a finished race.
+export function togglePause(world) {
+  if (world.screen === SCREEN_RACE || world.screen === SCREEN_COUNTDOWN) {
+    world.paused = !world.paused;
+  }
+}
+
+// Mute is a plain flag the sound module reads; it survives resets so a
+// quiet player stays quiet into the next race.
+export function toggleMute(world) {
+  world.muted = !world.muted;
 }
 
 // Reset a world to a fresh grid: new karts, fresh item boxes, the PRNG
@@ -260,6 +276,7 @@ function resolveKartCollisions(world) {
 // off-track drag, item pickups), then item-box respawns. Deterministic
 // given the seed, which is what makes the screenshot staging replayable.
 export function tick(world, dt) {
+  if (world.paused) return;
   if (world.screen === SCREEN_COUNTDOWN) {
     world.countdown -= dt;
     if (world.countdown <= 0) world.screen = SCREEN_RACE;
