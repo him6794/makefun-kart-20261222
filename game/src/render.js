@@ -125,11 +125,10 @@ function drawItemBoxes(ctx, world, camera) {
 
 function drawHud(ctx, world) {
   const player = playerKart(world);
-  panel(ctx, 16, 14, 360, 104);
+  panel(ctx, 16, 14, 330, 84);
   text(ctx, `LAP ${Math.min(player.lap, LAPS_TO_WIN)} / ${LAPS_TO_WIN}`, 30, 44, { size: 22, bold: true });
-  text(ctx, `POSITION ${positionOf(world, player)}${['st', 'nd', 'rd', 'th'][Math.min(positionOf(world, player), 4) - 1]} OF 6`, 30, 70, { size: 16, color: PALETTE.muted });
-  text(ctx, `TIME ${fmtTime(world.elapsed)}  SPEED ${Math.round(Math.abs(player.speed) * 0.24)} km/h`, 30, 92, { size: 15, color: PALETTE.muted });
-  text(ctx, world.muted ? 'SOUND: off (M)' : 'SOUND: on (M)', 30, 112, { size: 13, color: PALETTE.muted });
+  text(ctx, `POSITION ${positionOf(world, player)}${['st', 'nd', 'rd', 'th'][Math.min(positionOf(world, player), 4) - 1]} OF 4`, 30, 70, { size: 16, color: PALETTE.muted });
+  text(ctx, `TIME ${fmtTime(world.elapsed)}`, 30, 92, { size: 15, color: PALETTE.muted });
   panel(ctx, W - 286, 14, 270, 54);
   text(ctx, player.heldItem ? `ITEM: ${ITEMS[player.heldItem].label} (E / SPACE)` : 'ITEM: none (hit a ? box)', W - 274, 48, { size: 16, bold: true, color: player.heldItem ? PALETTE.panelEdge : PALETTE.muted });
   drawMinimap(ctx, world);
@@ -176,8 +175,8 @@ function drawTitle(ctx, world) {
   ctx.fillStyle = 'rgba(8,10,14,0.62)';
   ctx.fillRect(0, 0, W, H);
   text(ctx, 'MUDFIELD 500', W / 2, 240, { size: 56, color: PALETTE.panelEdge, align: 'center', bold: true });
-  text(ctx, 'A six-kart sprint on the Mudfield circuit: 3 laps, item boxes, no mercy.', W / 2, 285, { size: 19, color: PALETTE.text, align: 'center' });
-  text(ctx, 'Drive: WASD / Arrow keys. Item: E or Space. Pause: P. Mute: M. First kart across the line after 3 laps wins.', W / 2, 320, { size: 17, color: PALETTE.muted, align: 'center' });
+  text(ctx, 'A four-kart sprint on the Mudfield circuit: 2 laps, item boxes, no mercy.', W / 2, 285, { size: 19, color: PALETTE.text, align: 'center' });
+  text(ctx, 'Drive: WASD / Arrow keys. Item: E or Space. First kart across the line after 2 laps wins.', W / 2, 320, { size: 17, color: PALETTE.muted, align: 'center' });
   if (world.bestTime !== null) text(ctx, `Best finish: ${fmtTime(world.bestTime)}`, W / 2, 355, { size: 16, color: '#8fc97a', align: 'center' });
   panel(ctx, W / 2 - 140, 390, 280, 54, PALETTE.panelEdge);
   text(ctx, 'START RACE', W / 2, 426, { size: 20, color: PALETTE.panelEdge, align: 'center', bold: true });
@@ -214,10 +213,4 @@ export function draw(ctx, world) {
   }
   if (world.screen === SCREEN_COUNTDOWN) drawCountdown(ctx, world);
   if (world.screen === SCREEN_FINISHED) drawFinished(ctx, world);
-  if (world.paused && (world.screen === SCREEN_RACE || world.screen === SCREEN_COUNTDOWN)) {
-    ctx.fillStyle = 'rgba(8,10,14,0.55)';
-    ctx.fillRect(0, 0, W, H);
-    text(ctx, 'PAUSED', W / 2, H / 2 - 20, { size: 64, color: PALETTE.panelEdge, align: 'center', bold: true });
-    text(ctx, 'Press P or Enter to resume', W / 2, H / 2 + 30, { size: 20, color: PALETTE.text, align: 'center' });
-  }
 }

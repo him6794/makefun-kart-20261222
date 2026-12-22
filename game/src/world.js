@@ -1,7 +1,7 @@
-// The race simulation: six karts, items, three laps and the countdown. No drawing, no input:
-// render.js reads this state, input.js feeds the player's controls. Karts are points with a
-// heading and a speed; the track decides where the road ends, and the nearestOnTrack query
-// keeps every kart honest about how far around the circuit it has got.
+// The race simulation: karts, items, laps and the countdown. No drawing, no input: render.js
+// reads this state, input.js feeds the player's controls. Karts are points with a heading and a
+// speed; the track decides where the road ends, and the nearestOnTrack query keeps every kart
+// honest about how far around the circuit it has got.
 import { COUNTDOWN_SECONDS, ITEMS, KART, LAPS_TO_WIN, RIVALS, STEP, TRACK } from './config.js';
 import { TRACK_LENGTH, gridSpawn, nearestOnTrack, pointAt } from './track.js';
 
@@ -9,8 +9,6 @@ export const SCREEN_TITLE = 'title';
 export const SCREEN_COUNTDOWN = 'countdown';
 export const SCREEN_RACE = 'race';
 export const SCREEN_FINISHED = 'finished';
-
-export const RIVAL_NAMES = ['RUBY', 'AZURE', 'VERDE', 'VIOLET', 'EMBER'];
 
 const ITEM_KINDS = Object.keys(ITEMS);
 let rngState = 0x9e3779b9;
@@ -27,7 +25,7 @@ function makeKart(index, isPlayer) {
   return {
     index,
     isPlayer,
-    name: isPlayer ? 'YOU' : RIVAL_NAMES[index - 1],
+    name: isPlayer ? 'YOU' : ['RUBY', 'AZURE', 'VERDE'][index - 1],
     x: spawn.x,
     y: spawn.y,
     angle: spawn.angle,
@@ -50,11 +48,9 @@ export function createWorld() {
     screen: SCREEN_TITLE,
     countdown: COUNTDOWN_SECONDS,
     elapsed: 0,
-    paused: false,
-    muted: false,
     karts: [],
     itemBoxes: [],
-    message: 'Arrows / WASD to drive. Press E or Space to use an item. First to 3 laps wins.',
+    message: 'Arrows / WASD to drive. Press E or Space to use an item. First to 2 laps wins.',
     bestTime: null,
   };
 }
@@ -74,30 +70,19 @@ export function reset(world) {
   }
 }
 
-export function startRace(world) {
-  reset(world);
-  world.screen = SCREEN_COUNTDOWN;
-  world.countdown = COUNTDOWN_SECONDS;
-}
-
-export function togglePause(world) {
-  if (world.screen === SCREEN_RACE || world.screen === SCREEN_COUNTDOWN) {
-    world.paused = !world.paused;
-  }
-}
-
-export function toggleMute(world) {
-  world.muted = !world.muted;
-}
-
 function placeItemBoxes() {
   const boxes = [];
   for (let s = 400; s < TRACK_LENGTH - 400; s += 620) {
     const point = pointAt(s);
-    const side = s % 1240 < 620 ? -TRACK.halfWidth * 0.4 : TRACK.halfWidth * 0.4;
-    boxes.push({ x: point.x + point.nx * side, y: point.y + point.ny * side, s, taken: false, respawn: 0 });
+    boxes.push({ x: point.x + point.nx * ((s % 1240 < 620) ? -TRACK.halfWidth * 0.4 : TRACK.halfWidth * 0.4), y: point.y + point.ny * ((s % 1240 < 620) ? -TRACK.halfWidth * 0.4 : TRACK.halfWidth * 0.4), s, taken: false, respawn: 0 });
   }
   return boxes;
+}
+
+export function startRace(world) {
+  reset(world);
+  world.screen = SCREEN_COUNTDOWN;
+  world.countdown = COUNTDOWN_SECONDS;
 }
 
 function steerToward(kart, targetAngle, dt) {
@@ -123,32 +108,6 @@ function driveKart(kart, world, dt) {
   kart.y += Math.sin(kart.angle) * kart.speed * dt;
   if (effect && ITEMS[effect.kind].spin) kart.spin += dt * 9;
   else kart.spin = 0;
-}
-
-function separateKarts(world) {
-  const karts = world.karts;
-  for (let i = 0; i < karts.length; i += 1) {
-    for (let j = i + 1; j < karts.length; j += 1) {
-      const a = karts[i];
-      const b = karts[j];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dist = Math.hypot(dx, dy);
-      const minDist = KART.radius * 2;
-      if (dist > 0 && dist < minDist) {
-        const push = ((minDist - dist) / 2) * 0.6;
-        const nx = dx / dist;
-        const ny = dy / dist;
-        a.x -= nx * push;
-        a.y -= ny * push;
-        b.x += nx * push;
-        b.y += ny * push;
-        const avg = (a.speed + b.speed) / 2;
-        a.speed = a.speed * 0.9 + avg * 0.1;
-        b.speed = b.speed * 0.9 + avg * 0.1;
-      }
-    }
-  }
 }
 
 function aiControls(kart, world) {
@@ -210,7 +169,6 @@ function finishRace(world, player) {
 }
 
 export function tick(world, dt) {
-  if (world.paused) return;
   if (world.screen === SCREEN_COUNTDOWN) {
     world.countdown -= dt;
     if (world.countdown <= 0) world.screen = SCREEN_RACE;
@@ -242,13 +200,12 @@ export function tick(world, dt) {
       }
     }
   }
-  separateKarts(world);
   for (const box of world.itemBoxes) {
     if (box.taken && world.elapsed >= box.respawn) box.taken = false;
   }
 }
 
-/** The player's race position, 1st through 6th, by laps then progress. */
+/** The player's race position, 1st through 4th, by laps then progress. */
 export function positionOf(world, kart) {
   const ranked = [...world.karts].sort((a, b) => {
     if (a.finished !== b.finished) return a.finished ? -1 : 1;
