@@ -54,6 +54,10 @@ export const COUNTDOWN_SECONDS = 3;
 /** World units per second rendered as km/h on the HUD. */
 export const HUD_SPEED_FACTOR = 0.24;
 
+// The palette is deliberately flat: no gradients, no textures. The whole
+// visual identity is the muted green world, the dark road, and one yellow
+// accent used for the player kart, panel edges and item prompts, so the
+// player stands out at a glance in both the game and the minimap.
 // The palette: one muted green/road world with a single yellow accent
 // (the player's kart, panel edges, item prompts) so the player stands out
 // at a glance in both the game and the minimap.
