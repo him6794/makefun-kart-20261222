@@ -1,0 +1,216 @@
+// Drawing only: the circuit, karts, item boxes, the countdown and the HUD (lap, position,
+// held item, minimap). The camera follows the player's kart; world geometry comes from
+// track.js, race state from world.js. All art is canvas primitives: no images, no network.
+import { FIELD, FONT, ITEMS, KART, LAPS_TO_WIN, PALETTE, TRACK } from './config.js';
+import { SCREEN_COUNTDOWN, SCREEN_FINISHED, SCREEN_RACE, SCREEN_TITLE, playerKart, positionOf } from './world.js';
+import { TRACK_LENGTH, centerline, pointAt } from './track.js';
+
+const { width: W, height: H } = FIELD;
+
+function fmtTime(seconds) {
+  if (seconds === null || seconds === undefined) return '--:--';
+  const s = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function text(ctx, str, x, y, { size = 16, color = PALETTE.text, align = 'left', bold = false, font = FONT } = {}) {
+  ctx.font = `${bold ? '700 ' : ''}${size}px ${font}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+}
+
+function panel(ctx, x, y, w, h, edge = PALETTE.panelEdge) {
+  ctx.fillStyle = 'rgba(20,22,28,0.88)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+}
+
+function drawTrack(ctx, camera) {
+  // Grass: checkerboard mow stripes in world space.
+  const tile = 400;
+  const x0 = Math.floor((camera.x - W / 2) / tile) * tile;
+  const y0 = Math.floor((camera.y - H / 2) / tile) * tile;
+  for (let x = x0; x < camera.x + W / 2 + tile; x += tile) {
+    for (let y = y0; y < camera.y + H / 2 + tile; y += tile) {
+      ctx.fillStyle = ((x / tile + y / tile) & 1) === 0 ? PALETTE.grass : PALETTE.grassDark;
+      ctx.fillRect(x - camera.x + W / 2, y - camera.y + H / 2, tile, tile);
+    }
+  }
+  const screen = (p) => [p.x - camera.x + W / 2, p.y - camera.y + H / 2];
+  // Road: stroke the centerline thick, then edge lines.
+  const trace = (width, style, dash) => {
+    ctx.beginPath();
+    centerline.forEach((p, i) => {
+      const [sx, sy] = screen(p);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.closePath();
+    ctx.lineWidth = width;
+    ctx.strokeStyle = style;
+    ctx.setLineDash(dash ?? []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  trace(TRACK.halfWidth * 2 + 14, '#b8b0a0');
+  trace(TRACK.halfWidth * 2, PALETTE.road);
+  trace(TRACK.halfWidth * 2 - 24, '#484c54', [26, 26]);
+  // Finish line: a checker band across the road at s=0.
+  const finish = pointAt(0);
+  for (let i = -2; i < 2; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      const along = (i * 8) - 8;
+      const across = -TRACK.halfWidth + 8 + j * (TRACK.halfWidth * 2 - 16) / 4;
+      const px = finish.x + finish.nx * across + Math.cos(finish.angle) * along;
+      const py = finish.y + finish.ny * across + Math.sin(finish.angle) * along;
+      const [sx, sy] = screen({ x: px, y: py });
+      ctx.fillStyle = (i + j) % 2 === 0 ? PALETTE.finish : PALETTE.finishLight;
+      ctx.fillRect(sx - 4, sy - 4, 8, 8);
+    }
+  }
+}
+
+function drawKart(ctx, kart, camera, isPlayer) {
+  const sx = kart.x - camera.x + W / 2;
+  const sy = kart.y - camera.y + H / 2;
+  if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) return;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(kart.angle + (kart.spin || 0));
+  const color = isPlayer ? PALETTE.player : PALETTE.rival[kart.index - 1];
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(-13, -12, 30, 26);
+  ctx.fillStyle = color;
+  ctx.fillRect(-16, -11, 32, 22);
+  ctx.fillStyle = '#22262c';
+  ctx.fillRect(2, -9, 10, 18);
+  ctx.fillStyle = '#11141a';
+  ctx.fillRect(-12, -14, 8, 5);
+  ctx.fillRect(-12, 9, 8, 5);
+  ctx.fillRect(6, -14, 8, 5);
+  ctx.fillRect(6, 9, 8, 5);
+  if (kart.effect) {
+    ctx.strokeStyle = ITEMS[kart.effect.kind].label === 'STAR' ? '#ffe27a' : '#ff9d4d';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  text(ctx, kart.name, sx, sy - 22, { size: 12, color, align: 'center', bold: true });
+}
+
+function drawItemBoxes(ctx, world, camera) {
+  for (const box of world.itemBoxes) {
+    if (box.taken) continue;
+    const sx = box.x - camera.x + W / 2;
+    const sy = box.y - camera.y + H / 2;
+    if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#3a2c16';
+    ctx.fillRect(-13, -13, 26, 26);
+    ctx.strokeStyle = PALETTE.panelEdge;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-13, -13, 26, 26);
+    ctx.restore();
+    text(ctx, '?', sx, sy + 5, { size: 16, color: PALETTE.panelEdge, align: 'center', bold: true });
+  }
+}
+
+function drawHud(ctx, world) {
+  const player = playerKart(world);
+  panel(ctx, 16, 14, 330, 84);
+  text(ctx, `LAP ${Math.min(player.lap, LAPS_TO_WIN)} / ${LAPS_TO_WIN}`, 30, 44, { size: 22, bold: true });
+  text(ctx, `POSITION ${positionOf(world, player)}${['st', 'nd', 'rd', 'th'][Math.min(positionOf(world, player), 4) - 1]} OF 4`, 30, 70, { size: 16, color: PALETTE.muted });
+  text(ctx, `TIME ${fmtTime(world.elapsed)}`, 30, 92, { size: 15, color: PALETTE.muted });
+  panel(ctx, W - 286, 14, 270, 54);
+  text(ctx, player.heldItem ? `ITEM: ${ITEMS[player.heldItem].label} (E / SPACE)` : 'ITEM: none (hit a ? box)', W - 274, 48, { size: 16, bold: true, color: player.heldItem ? PALETTE.panelEdge : PALETTE.muted });
+  drawMinimap(ctx, world);
+}
+
+function drawMinimap(ctx, world) {
+  const mapW = 220;
+  const mapH = 130;
+  const x = W - mapW - 16;
+  const y = 80;
+  panel(ctx, x, y, mapW, mapH, '#4a4d55');
+  const bounds = { minX: 200, maxX: 3100, minY: 100, maxY: 1800 };
+  const map = (px, py) => [x + 8 + ((px - bounds.minX) / (bounds.maxX - bounds.minX)) * (mapW - 16), y + 8 + ((py - bounds.minY) / (bounds.maxY - bounds.minY)) * (mapH - 16)];
+  ctx.beginPath();
+  centerline.forEach((p, i) => {
+    const [mx, my] = map(p.x, p.y);
+    if (i === 0) ctx.moveTo(mx, my);
+    else ctx.lineTo(mx, my);
+  });
+  ctx.closePath();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#c9c2b0';
+  ctx.stroke();
+  for (const kart of world.karts) {
+    const [mx, my] = map(kart.x, kart.y);
+    ctx.fillStyle = kart.isPlayer ? PALETTE.player : PALETTE.rival[kart.index - 1];
+    ctx.beginPath();
+    ctx.arc(mx, my, kart.isPlayer ? 4 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawCountdown(ctx, world) {
+  ctx.fillStyle = 'rgba(8,10,14,0.45)';
+  ctx.fillRect(0, 0, W, H);
+  const n = Math.ceil(world.countdown);
+  text(ctx, n > 0 ? String(n) : 'GO!', W / 2, H / 2 - 20, { size: 96, color: n > 0 ? PALETTE.text : '#8fc97a', align: 'center', bold: true });
+  text(ctx, 'Arrows / WASD to drive, E or Space for items', W / 2, H / 2 + 44, { size: 18, color: PALETTE.muted, align: 'center' });
+}
+
+function drawTitle(ctx, world) {
+  const camera = { x: pointAt(0).x, y: pointAt(0).y };
+  drawTrack(ctx, camera);
+  ctx.fillStyle = 'rgba(8,10,14,0.62)';
+  ctx.fillRect(0, 0, W, H);
+  text(ctx, 'MUDFIELD 500', W / 2, 240, { size: 56, color: PALETTE.panelEdge, align: 'center', bold: true });
+  text(ctx, 'A four-kart sprint on the Mudfield circuit: 2 laps, item boxes, no mercy.', W / 2, 285, { size: 19, color: PALETTE.text, align: 'center' });
+  text(ctx, 'Drive: WASD / Arrow keys. Item: E or Space. First kart across the line after 2 laps wins.', W / 2, 320, { size: 17, color: PALETTE.muted, align: 'center' });
+  if (world.bestTime !== null) text(ctx, `Best finish: ${fmtTime(world.bestTime)}`, W / 2, 355, { size: 16, color: '#8fc97a', align: 'center' });
+  panel(ctx, W / 2 - 140, 390, 280, 54, PALETTE.panelEdge);
+  text(ctx, 'START RACE', W / 2, 426, { size: 20, color: PALETTE.panelEdge, align: 'center', bold: true });
+}
+
+function drawFinished(ctx, world) {
+  const camera = { x: playerKart(world).x, y: playerKart(world).y };
+  drawTrack(ctx, camera);
+  for (const kart of world.karts) drawKart(ctx, kart, camera, kart.isPlayer);
+  ctx.fillStyle = 'rgba(8,10,14,0.6)';
+  ctx.fillRect(0, 0, W, H);
+  const player = playerKart(world);
+  text(ctx, player.finished ? 'YOU FINISHED!' : 'RACE OVER', W / 2, 250, { size: 52, color: player.finished ? '#8fc97a' : PALETTE.text, align: 'center', bold: true });
+  const lines = world.karts
+    .slice()
+    .sort((a, b) => (a.finished === b.finished ? (a.finished ? a.finishTime - b.finishTime : b.progress - a.progress) : a.finished ? -1 : 1))
+    .map((kart, i) => `${i + 1}. ${kart.name} — ${kart.finished ? fmtTime(kart.finishTime) : `lap ${Math.min(kart.lap, LAPS_TO_WIN)} / ${LAPS_TO_WIN}`}`);
+  lines.forEach((line, i) => text(ctx, line, W / 2, 310 + i * 30, { size: 19, color: i === 0 ? PALETTE.panelEdge : PALETTE.text, align: 'center', bold: i === 0 }));
+  panel(ctx, W / 2 - 140, 460, 280, 54, PALETTE.panelEdge);
+  text(ctx, 'RACE AGAIN', W / 2, 496, { size: 20, color: PALETTE.panelEdge, align: 'center', bold: true });
+}
+
+export function draw(ctx, world) {
+  if (world.screen === SCREEN_TITLE) {
+    drawTitle(ctx, world);
+    return;
+  }
+  const camera = { x: playerKart(world).x, y: playerKart(world).y };
+  drawTrack(ctx, camera);
+  drawItemBoxes(ctx, world, camera);
+  for (const kart of world.karts) drawKart(ctx, kart, camera, kart.isPlayer);
+  if (world.screen === SCREEN_COUNTDOWN || world.screen === SCREEN_RACE) {
+    drawHud(ctx, world);
+  }
+  if (world.screen === SCREEN_COUNTDOWN) drawCountdown(ctx, world);
+  if (world.screen === SCREEN_FINISHED) drawFinished(ctx, world);
+}
