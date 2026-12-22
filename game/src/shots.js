@@ -34,6 +34,9 @@ export function stageShot(name, world) {
     drivePlayer(world, 150);
     return { screen: null };
   }
+  // `start` (and anything unknown): the title screen over an empty grid,
+  // exactly as a first load of the page looks before anyone presses
+  // Enter. Unknown names fall through here too, so a typo never throws.
   // start (and anything unknown): the title screen over an empty grid.
   world.screen = SCREEN_TITLE;
   world.karts = [];
