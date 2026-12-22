@@ -12,6 +12,9 @@ export function createSound() {
     }
     if (ctx && ctx.state === 'suspended') ctx.resume();
   }
+  // One decaying oscillator burst. The exponential ramp keeps the tone
+  // from clicking at the start and end, and the gain is kept low so the
+  // synth sits under the race instead of over it.
   function tone(freq, duration, type = 'sine', gain = 0.08) {
     if (!ctx) return;
     const osc = ctx.createOscillator();
@@ -26,10 +29,12 @@ export function createSound() {
   }
   return {
     unlock,
+    // A short triangle blip when an item box is picked up.
     pickup() {
       unlock();
       tone(880, 0.1, 'triangle', 0.07);
     },
+    // A three-note rising chime (C, E, G) when the player finishes.
     finish() {
       unlock();
       tone(523, 0.15, 'sine', 0.09);

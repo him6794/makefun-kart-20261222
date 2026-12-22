@@ -6,10 +6,16 @@
 // lookahead pilot the rivals use, for a fixed number of steps; `end` pilots
 // all the way to the finish screen.
 
+// Shot staging deliberately lives apart from main.js: main only asks
+// whether a shot was requested, and this module owns what each scene does.
 import { STEP } from './config.js';
 import { SCREEN_TITLE, playerKart, startRace, tick } from './world.js';
 import { nearestOnTrack, pointAt } from './track.js';
 
+// Drive the player with a lookahead pilot for a fixed number of steps.
+// Countdown steps just tick; racing steps steer toward a point 180 units
+// ahead on the centerline and spend any held item immediately. Because the
+// world is seeded, the same pilot always produces the same frame.
 function pilot(world, seconds) {
   const player = playerKart(world);
   for (let i = 0; i < seconds / STEP; i += 1) {
@@ -33,6 +39,9 @@ function pilot(world, seconds) {
   }
 }
 
+// Stage one of the three screenshot scenes. `play` and `end` start a real
+// race and pilot it; `start` shows the title over an empty grid. Unknown
+// names fall through to the title, so a typo never throws.
 export function stageShot(name, world) {
   if (name === 'play') {
     startRace(world);

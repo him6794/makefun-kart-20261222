@@ -14,6 +14,9 @@ import {
   startRace,
 } from './world.js';
 
+// Key down: on the title or finish screens Enter/Space starts a race; during
+// the race the driving keys set flags on the player kart. Arrows and WASD are
+// swallowed with preventDefault so the page never scrolls under the canvas.
 export function handleKeyDown(event, world, sound) {
   const player = playerKart(world);
   const key = event.key.toLowerCase();
@@ -54,6 +57,8 @@ export function handleKeyDown(event, world, sound) {
   }
 }
 
+// Key up: clear the matching flag. Item keys need no keyup handling; `use`
+// is consumed by the next tick, so holding E does not queue two uses.
 export function handleKeyUp(event, world) {
   const player = playerKart(world);
   switch (event.key.toLowerCase()) {

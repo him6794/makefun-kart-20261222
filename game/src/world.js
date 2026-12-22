@@ -33,6 +33,10 @@ function nextRandom() {
   return (rngState >>> 0) / 4294967296;
 }
 
+// Build one kart on the starting grid. The player is index 0; rivals take
+// the next rows and lanes behind the finish line, each with a name and a
+// random skill in a narrow band so the field is competitive but beatable.
+// Every kart starts with empty controls; the tick fills them in each step.
 function makeKart(index, isPlayer) {
   const spawn = gridSpawn(Math.floor(index / 2), index % 2);
   return {
@@ -68,6 +72,10 @@ export function createWorld() {
   };
 }
 
+// Reset a world to a fresh grid: new karts, fresh item boxes, the PRNG
+// back to its seed, and the stored best finish restored if one exists.
+// startRace is reset plus the countdown; shots use startRace so a staged
+// frame always comes from a real race start.
 export function reset(world) {
   const fresh = createWorld();
   for (const key of Object.keys(fresh)) world[key] = fresh[key];
@@ -83,6 +91,9 @@ export function reset(world) {
   }
 }
 
+// Scatter item boxes along the centerline, alternating sides of the road,
+// away from the finish straight so the first pickup is never instant. Each
+// box respawns a few seconds after being taken, keeping the track stocked.
 function placeItemBoxes() {
   const boxes = [];
   for (let s = 400; s < TRACK_LENGTH - 400; s += 620) {
@@ -105,6 +116,9 @@ export function startRace(world) {
   world.countdown = COUNTDOWN_SECONDS;
 }
 
+// Turn toward a target heading, taking the short way around the circle and
+// never turning faster than the speed-scaled cap. Both the player (via the
+// left/right flags) and the AI pilot steer through this one function.
 function steerToward(kart, targetAngle, dt) {
   let diff = targetAngle - kart.angle;
   while (diff > Math.PI) diff -= Math.PI * 2;
@@ -165,6 +179,8 @@ function aiControls(kart, world) {
   }
 }
 
+// Spend the held item, if any, starting its timed effect. A kart with an
+// effect already running keeps its old item, so items cannot be stacked.
 function useItem(kart) {
   if (!kart.heldItem || kart.effect) return;
   kart.effect = { kind: kart.heldItem, timeLeft: ITEMS[kart.heldItem].duration };
@@ -247,6 +263,9 @@ export function tick(world, dt) {
   }
 }
 
+// Rank the field: finishers first by finish time, then everyone else by
+// laps completed and arc-length progress. This is the single definition of
+// position, used by the HUD and by nothing else, so they cannot disagree.
 /** The player's race position, 1st through 4th, by laps then progress. */
 export function positionOf(world, kart) {
   const ranked = [...world.karts].sort((a, b) => {

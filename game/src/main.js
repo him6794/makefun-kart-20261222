@@ -13,6 +13,8 @@ import { draw } from './render.js';
 import { createWorld, reset, tick } from './world.js';
 import { stageShot } from './shots.js';
 
+// The canvas is created at the logical 1280x720 resolution and scaled by
+// CSS, so all drawing coordinates are logical pixels, never device pixels.
 const canvas = document.getElementById('game');
 canvas.width = FIELD.width;
 canvas.height = FIELD.height;
@@ -34,6 +36,10 @@ if (shot) {
 } else {
   let last = performance.now();
   let accumulator = 0;
+  // The render loop: accumulate real time, step the simulation in fixed
+  // STEP increments (dropping at most a quarter second of lag), then draw
+  // once per frame. The accumulator keeps race speed independent of the
+  // display's refresh rate.
   function frame(now) {
     const delta = Math.min(0.25, (now - last) / 1000);
     last = now;
@@ -48,5 +54,7 @@ if (shot) {
   requestAnimationFrame(frame);
 }
 
+// Input listeners are global; the handlers decide what a key means for
+// the current screen, so no listener is ever added or removed.
 document.addEventListener('keydown', (event) => handleKeyDown(event, world, sound));
 document.addEventListener('keyup', (event) => handleKeyUp(event, world));

@@ -43,6 +43,9 @@ function buildCenterline() {
   return points;
 }
 
+// The dense centerline, built once at import time. 40 samples per segment
+// through 10 control points gives 400 points, dense enough that stroking
+// the polyline looks like a smooth road and nearestOnTrack stays exact.
 const CENTERLINE = buildCenterline();
 
 /** Cumulative arc length along the centerline, in the same units as the coordinates. */
@@ -56,11 +59,20 @@ const CUMULATIVE = (() => {
   return lengths;
 })();
 
+// The full lap distance in world units. Every progress, lap and item
+// calculation is expressed against this number, so changing the control
+// points retunes the race without touching a single other module.
 export const TRACK_LENGTH = CUMULATIVE[CUMULATIVE.length - 1];
 
+// The renderer strokes this directly; the simulation only ever asks
+// pointAt and nearestOnTrack, so the polyline itself stays read-only.
 /** The centerline as a dense polyline (read-only). */
 export const centerline = CENTERLINE;
 
+// Binary-search the cumulative-length table for the segment containing `s`,
+// then interpolate inside it. The returned normal points to the left of
+// travel, which is what gridSpawn and item placement use to offset across
+// the road. Wrapping makes negative s (the grid behind the finish) work.
 /** The point and travel direction at arc length `s` (wrapped into [0, TRACK_LENGTH)). */
 export function pointAt(s) {
   const target = ((s % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
@@ -102,6 +114,9 @@ export function nearestOnTrack(x, y, hintS = 0) {
 /** The finish line: a point on the centerline at s=0, perpendicular to travel. */
 export const FINISH = pointAt(0);
 
+// Place a kart on the starting grid: rows step back from the finish line
+// and lanes offset across the road through the centerline normal, so the
+// grid is always perpendicular to travel at the spawn point.
 /** A spawn point on the grid behind the finish line: `row` rows back, `lane` across. */
 export function gridSpawn(row, lane) {
   const s = -TRACK.halfWidth * 2.2 - row * 46;

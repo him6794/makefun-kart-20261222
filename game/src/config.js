@@ -35,6 +35,9 @@ export const TRACK = {
   ],
 };
 
+// Kart physics. `turnRate` is a cap on heading change per second, scaled by
+// speed in driveKart; `offTrackDrag` bleeds speed off the road so cutting a
+// corner is never free; `radius` is kept here for future collision work.
 /** Kart physics, shared by the player and the AI, so rivals drive the same car. */
 export const KART = {
   maxSpeed: 460,
@@ -47,6 +50,10 @@ export const KART = {
   radius: 16,
 };
 
+// Item effects, keyed by the kind an item box hands out. `spin` makes the
+// banana also rotate the kart visually while the slowdown lasts. The
+// speedMultiplier applies to both acceleration and the cap, so boost and
+// banana change how the kart drives, not just how fast it goes.
 /** Item effects, keyed by the kind an item box hands out. */
 export const ITEMS = {
   boost: { label: 'BOOST', duration: 1.6, speedMultiplier: 1.65 },
@@ -54,6 +61,9 @@ export const ITEMS = {
   star: { label: 'STAR', duration: 4.0, speedMultiplier: 1.15 },
 };
 
+// The countdown gives the player a moment to read the grid before the
+// race runs. It is part of the world state, not a render effect, so the
+// staged screenshots replay the same three seconds.
 /** Countdown before the race starts, in seconds. */
 export const COUNTDOWN_SECONDS = 3;
 
@@ -75,4 +85,6 @@ export const PALETTE = {
   rival: ['#4fc3f7', '#e5534b', '#8fc97a'],
 };
 
+// One font stack for every text draw, so the HUD, title and results share
+// the same look on any system. No webfonts: the game must stay offline.
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

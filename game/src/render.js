@@ -20,12 +20,16 @@ import { centerline, pointAt } from './track.js';
 
 const { width: W, height: H } = FIELD;
 
+// Format a race time as MM:SS for the HUD and the results screen. Null or
+// undefined (no finish yet) renders as a placeholder, never as NaN.
 function fmtTime(seconds) {
   if (seconds === null || seconds === undefined) return '--:--';
   const s = Math.max(0, Math.floor(seconds));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+// Every text draw goes through here so font, alignment and baseline are
+// consistent across HUD, title and results. Sizes are in logical pixels.
 function text(ctx, str, x, y, { size = 16, color = PALETTE.text, align = 'left', bold = false, font = FONT } = {}) {
   ctx.font = `${bold ? '700 ' : ''}${size}px ${font}`;
   ctx.textAlign = align;
@@ -34,6 +38,8 @@ function text(ctx, str, x, y, { size = 16, color = PALETTE.text, align = 'left',
   ctx.fillText(str, x, y);
 }
 
+// A translucent dark panel with a stroked edge, used for the HUD, the
+// minimap and the title/finish buttons so all overlays share one look.
 function panel(ctx, x, y, w, h, edge = PALETTE.panelEdge) {
   ctx.fillStyle = 'rgba(20,22,28,0.88)';
   ctx.fillRect(x, y, w, h);
@@ -92,6 +98,10 @@ function drawTrack(ctx, camera) {
   }
 }
 
+// Draw one kart in world space: a shadow, the coloured body, the seat and
+// the four wheels, all rotated to the kart's heading (plus any banana spin),
+// with an effect ring while an item is active and the driver name above.
+// Karts outside the viewport are skipped before any canvas work happens.
 function drawKart(ctx, kart, camera, isPlayer) {
   const sx = kart.x - camera.x + W / 2;
   const sy = kart.y - camera.y + H / 2;
@@ -122,6 +132,9 @@ function drawKart(ctx, kart, camera, isPlayer) {
   text(ctx, kart.name, sx, sy - 22, { size: 12, color, align: 'center', bold: true });
 }
 
+// Draw the item boxes as yellow-diamond crates with a '?' face. Taken
+// boxes are invisible until their respawn time passes; the HUD tells the
+// player what they hold, so the crate itself needs no iconography.
 function drawItemBoxes(ctx, world, camera) {
   for (const box of world.itemBoxes) {
     if (box.taken) continue;
@@ -166,6 +179,9 @@ function drawHud(ctx, world) {
   drawMinimap(ctx, world);
 }
 
+// The minimap: the whole circuit outline scaled into a fixed corner panel,
+// with a dot per kart (larger and yellow for the player). It is drawn from
+// the same centerline as the road, so the map can never drift from the race.
 function drawMinimap(ctx, world) {
   const mapW = 220;
   const mapH = 130;
@@ -196,6 +212,9 @@ function drawMinimap(ctx, world) {
   }
 }
 
+// The 3-2-1 countdown overlay: a dim veil over the grid with the current
+// count in huge type, plus the control reminder. The world does not tick
+// during the countdown, so the grid is frozen behind the numbers.
 function drawCountdown(ctx, world) {
   ctx.fillStyle = 'rgba(8,10,14,0.45)';
   ctx.fillRect(0, 0, W, H);
@@ -281,6 +300,9 @@ function drawFinished(ctx, world) {
   });
 }
 
+// The single draw entry point, dispatched by screen state: the title over
+// the grid, the live race with HUD, the countdown veil, and the frozen
+// results. The camera is always the player's kart except on the title.
 export function draw(ctx, world) {
   if (world.screen === SCREEN_TITLE) {
     drawTitle(ctx, world);
