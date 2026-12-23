@@ -25,7 +25,14 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 // Built for best-kart-racer-game-20261222-1600: six karts, three laps, item boxes.
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-console.error('mudfield-500: handing in game/ + screenshots/ + dossier.json');
+const shotSrc = join(here, 'screenshots');
+const shotFiles = existsSync(shotSrc)
+  ? readdirSync(shotSrc, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => e.name).sort()
+  : [];
+const shotTotalBytes = shotFiles.reduce((sum, name) => sum + lstatSync(join(shotSrc, name)).size, 0);
+console.error(
+  `mudfield-500: bundling game/ and ${shotFiles.length} screenshot(s) (${Math.round(shotTotalBytes / 1024)} KiB total) -> ${out}`,
+);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
