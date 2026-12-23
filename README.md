@@ -5,7 +5,8 @@
 [![reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/him6794/makefun-kart-20261222/reward.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
 
 A six-kart, three-lap top-down racing game on a closed circuit. Drive with WASD or
-arrow keys, grab `?` item boxes for boosts, bananas and stars, and beat five AI
+arrow keys, drift corners for mini-turbos, hit glowing boost pads, cut through the
+dirt shortcut, grab `?` item boxes for boosts, bananas and stars, and beat five AI
 rivals around the Mudfield circuit. No build step, no libraries, no network.
 
 ## Play
